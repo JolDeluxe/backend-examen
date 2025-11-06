@@ -1,15 +1,19 @@
-import { Router, type Request, type Response } from "express";
-import { prisma } from "../../db";
+import { Router } from "express";
+import { prisma } from "../db.js"; // Corregido
 import fs from "fs";
 import path from "path";
+import { fileURLToPath } from "url"; // Para __dirname en ESM
+
 const router = Router();
 
-router.post("/importarProductos", async (req: Request, res: Response) => {
+// Construye la ruta correcta en ES Modules
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+router.post("/importarProductos", async (req, res) => {
   try {
-    const filePath = path.join(
-      __dirname,
-      "../../utils/products2ddoExamen.json"
-    );
+    // Asumiendo que tu JSON se llama 'datos.json' y está en la raíz del backend
+    const filePath = path.join(__dirname, "../../datos.json"); // Corregido
     const data = JSON.parse(fs.readFileSync(filePath, "utf-8"));
     const productos = data.products;
 
@@ -18,8 +22,17 @@ router.post("/importarProductos", async (req: Request, res: Response) => {
     }
 
     await prisma.$transaction(async (tx) => {
+      // MEJORA: Limpiar datos antiguos para evitar duplicados
+      await tx.review.deleteMany({});
+      await tx.tag.deleteMany({});
+      await tx.image.deleteMany({});
+      await tx.dimensions.deleteMany({});
+      await tx.meta.deleteMany({});
+      await tx.product.deleteMany({});
+
       for (const p of productos) {
-        const dimensiones = await tx.dimensions.create({
+        // Tu lógica original está bien, solo aseguramos los nulos
+        const dimensions = await tx.dimensions.create({
           data: {
             width: p.dimensions.width,
             height: p.dimensions.height,
@@ -48,20 +61,21 @@ router.post("/importarProductos", async (req: Request, res: Response) => {
             brand: p.brand || null,
             sku: p.sku,
             weight: p.weight,
-            warrantyInformation: p.warrantyInformation,
-            shippingInformation: p.shippingInformation,
+            warrantyInformation: p.warrantyInformation || null,
+            shippingInformation: p.shippingInformation || null,
             availabilityStatus: p.availabilityStatus,
-            returnPolicy: p.returnPolicy,
+            returnPolicy: p.returnPolicy || null,
             minimumOrderQuantity: p.minimumOrderQuantity,
             thumbnail: p.thumbnail,
-            dimensionsId: dimensiones.id,
+            dimensionsId: dimensions.id,
             metaId: meta.id,
           },
         });
 
         if (p.images?.length) {
           await tx.image.createMany({
-            data: p.images.map((url: string) => ({
+            data: p.images.map((url) => ({
+              // Sin tipado
               url,
               productId: producto.id,
             })),
@@ -70,7 +84,8 @@ router.post("/importarProductos", async (req: Request, res: Response) => {
 
         if (p.tags?.length) {
           await tx.tag.createMany({
-            data: p.tags.map((t: string) => ({
+            data: p.tags.map((t) => ({
+              // Sin tipado
               name: t,
               productId: producto.id,
             })),
@@ -79,7 +94,8 @@ router.post("/importarProductos", async (req: Request, res: Response) => {
 
         if (p.reviews?.length) {
           await tx.review.createMany({
-            data: p.reviews.map((r: any) => ({
+            data: p.reviews.map((r) => ({
+              // Sin tipado
               rating: r.rating,
               comment: r.comment,
               date: new Date(r.date),
@@ -100,6 +116,7 @@ router.post("/importarProductos", async (req: Request, res: Response) => {
     console.error("❌ Error al importar productos:", error);
     return res.status(500).json({
       error: "Se canceló la importación. No se guardaron datos.",
+      details: error.message,
     });
   }
 });

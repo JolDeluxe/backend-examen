@@ -77,3 +77,12 @@ model Review {
   product       Product  @relation(fields: [productId], references: [id])
   productId     Int
 }
+
+model Sale {
+  id        Int      @id @default(autoincrement())
+  productId Int
+  title     String
+  price     Float
+  thumbnail String
+  saleDate  DateTime @default(now())
+}
